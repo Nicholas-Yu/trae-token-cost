@@ -174,6 +174,13 @@ function installFakeCdp(config = {}) {
           setTimeout(() => this._emitScriptParsedEvents(), 5);
           return;
         case 'Debugger.getScriptSource': {
+          // 模拟渲染进程繁忙：前 N 次拉取指定脚本源码返回错误（真实场景为 15s 超时）
+          const failures = config.scriptSourceFailures;
+          if (failures && failures[params.scriptId] > 0) {
+            failures[params.scriptId] -= 1;
+            this._fail(message, 'fake getScriptSource busy');
+            return;
+          }
           const script = (config.scripts || []).find((item) => item.scriptId === params.scriptId);
           this._respond(message, { scriptSource: script ? script.source : '' });
           return;
@@ -1143,4 +1150,56 @@ test('TraeCollector: stop 幂等且清理定时器', async (t) => {
   collector.stop();
   collector.stop();
   assert.equal(collector.getStatus().connected, false);
+});
+
+// 回归：窗口重载后渲染进程繁忙导致 getScriptSource 超时，聊天 bundle 曾被永久标记
+// 「已扫描」而丢失断点，表现为服务健康但零采集。失败必须可重试。
+test('TraeCollector: 源码拉取失败后自动重试，聊天 bundle 断点最终补齐', async (t) => {
+  const fake = installFakeCdp({
+    scripts: [{
+      scriptId: 's-chat',
+      url: 'https://cdn.example/ai-modules-chat/dist/index.mjs',
+      source: 'function fireTokenUsageReceived(e){} function fireMetadataReceived(e){}'
+    }],
+    scriptSourceFailures: { 's-chat': 2 },
+    pauseOnBreakpoint: false
+  });
+  t.after(() => fake.restore());
+  const { collector, diagnostics } = makeCollector({ scanRetryBaseMs: 15, pollIntervalMs: 20 });
+  t.after(() => collector.stop());
+  collector.start();
+
+  await waitFor(
+    () => diagnostics.some((d) => d.type === 'breakpoint-set' && d.scriptId === 's-chat'),
+    4000,
+    '重试后断点补齐'
+  );
+  assert.ok(diagnostics.some((d) => d.type === 'script-scan-retry'), '应发出重试诊断');
+  const attempts = fake.state.commands.filter(
+    (c) => c.method === 'Debugger.getScriptSource' && c.params.scriptId === 's-chat'
+  ).length;
+  assert.ok(attempts >= 3, `应至少尝试 3 次，实际 ${attempts}`);
+  assert.ok(collector.getStatus().breakpointCount >= 1);
+});
+
+test('TraeCollector: 源码重试超限后放弃，不再无限重试', async (t) => {
+  const fake = installFakeCdp({
+    scripts: [{
+      scriptId: 's-chat',
+      url: 'https://cdn.example/ai-modules-chat/dist/index.mjs',
+      source: 'fireTokenUsageReceived'
+    }],
+    scriptSourceFailures: { 's-chat': 99 },
+    pauseOnBreakpoint: false
+  });
+  t.after(() => fake.restore());
+  const { collector, diagnostics } = makeCollector({ scanRetryBaseMs: 10, pollIntervalMs: 15 });
+  t.after(() => collector.stop());
+  collector.start();
+
+  await waitFor(() => diagnostics.some((d) => d.type === 'script-scan-give-up'), 4000, '超限放弃');
+  const count = () => fake.state.commands.filter((c) => c.method === 'Debugger.getScriptSource').length;
+  const before = count();
+  await delay(150);
+  assert.equal(count(), before, '放弃后不应继续重试');
 });

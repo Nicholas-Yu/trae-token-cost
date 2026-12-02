@@ -114,6 +114,8 @@ class TraeCollector extends EventEmitter {
 - `Debugger.scriptParsed`：URL 命中 `/workbench|trae|extensionHost|main|aiserver|chat/i` →
   `Debugger.getScriptSource`，搜 v2 标记 `fireTokenUsageReceived`（≤2 处）、`reportTokenUsage`（≤2 处，v1 兜底）、
   `fireMetadataReceived`（≤1 处，补 model）→ `Debugger.setBreakpoint`。
+  源码拉取失败（渲染进程繁忙/超时）不标记「已扫描」，按线性退避重试（基数 5s、上限 5 次，
+  超限发 `script-scan-give-up` 诊断），避免窗口重载后聊天 bundle 断点永久丢失（v0.3.1）。
   `Debugger.paused`：按白名单读 callFrames[0] 的 local scope（`Runtime.getProperties` 递归，深度≤4，v2 通道≤5）→
   `extractTraeV2UsageEvents` / `extractUsageEvents`；`finally` 里 `Debugger.resume`，并加 1.8s 强制 resume 兜底。
 - 耗时双通道（v1.1）：

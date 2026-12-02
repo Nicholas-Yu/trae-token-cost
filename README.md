@@ -39,7 +39,7 @@ Highlights:
 
 1. macOS 版 TRAE CN。
 2. Node.js 22.5 或更高版本，用于独立网页和常驻服务。
-3. 完整分享包 `trae-token-cost-0.3.0-share.zip`。
+3. 完整分享包 `trae-token-cost-0.3.1-share.zip`。
 
 如果只使用 IDE 面板，可以只安装 VSIX；常驻网页和后台采集需要完整分享包。未获得分享包时，可克隆本仓库后执行 `npm ci --omit=dev` 安装运行依赖，并用 `npm run package` 生成 VSIX。
 
@@ -50,7 +50,7 @@ Highlights:
 在解压后的目录执行：
 
 ```bash
-cd "/path/to/trae-token-cost-0.3.0"
+cd "/path/to/trae-token-cost-0.3.1"
 npm ci --omit=dev
 ```
 
@@ -58,13 +58,13 @@ npm ci --omit=dev
 
 ### 2. 安装 IDE 插件
 
-方式 A：在 TRAE 扩展面板选择「从 VSIX 安装…」，选择目录中的 `trae-token-cost-0.3.0.vsix`。
+方式 A：在 TRAE 扩展面板选择「从 VSIX 安装…」，选择目录中的 `trae-token-cost-0.3.1.vsix`。
 
 方式 B：执行命令：
 
 ```bash
 "/Applications/Trae CN.app/Contents/Resources/app/bin/trae-cn" \
-  --install-extension "$PWD/trae-token-cost-0.3.0.vsix" --force
+  --install-extension "$PWD/trae-token-cost-0.3.1.vsix" --force
 ```
 
 安装后重新加载 TRAE 窗口。
@@ -182,7 +182,7 @@ npm run dashboard -- --capture --cdp-port 9333 --no-open
 - 未公开缓存命中价格时，不猜价；实际命中会标记缺价。
 - 未配置模型、字段不完整或 Token 口径矛盾时，不按零费用处理。
 
-内置价格快照来源为[阿里云百炼模型价格](https://help.aliyun.com/zh/model-studio/model-pricing)，检索日期为 2026-11-23；GLM 缓存命中比例来源为[上下文缓存](https://help.aliyun.com/zh/model-studio/context-cache)。限时优惠、免费额度和最终扣费以控制台及账单为准。
+内置价格快照来源为[阿里云百炼模型价格](https://help.aliyun.com/zh/model-studio/model-pricing)，检索日期为 2026-12-02；GLM 缓存命中比例来源为[上下文缓存](https://help.aliyun.com/zh/model-studio/context-cache)；qwen3.8-max / -0902 缓存命中固定价（1.5 元/百万 Token）来源为[官方模型信息页](https://help.aliyun.com/zh/model-studio/qwen3-8-max)。限时优惠、免费额度和最终扣费以控制台及账单为准。
 
 ## 五、常用设置
 
@@ -297,6 +297,7 @@ npm run package
 
 ## 版本历史
 
+- **0.3.1**（2026-12-02）：修复窗口重载后采集永久中断——脚本源码拉取失败（渲染进程繁忙/超时）不再被永久标记「已扫描」，改为按退避自动重试（最多 5 次），聊天 bundle 断点可自愈补齐；补全 qwen3.8-max / qwen3.8-max-0902 隐式缓存命中价 1.5 元/百万 Token（官方模型信息页固定价），含缓存命中调用恢复估价；价格快照更新至当日官方页。
 - **0.3.0**（2026-11-23）：深色/浅色主题切换（G1 visionOS 空间玻璃 / G2 液态玻璃，3D 边缘折射 + 指针反光，持久化并跟随系统）；活动热力图改红色主调；修复 GLM 缓存命中价缺失——按官方上下文缓存页比例补全 glm-5.3 等模型 cacheRead（北京 25%/20%），快照更新至当日官方页。
 - **0.2.1**（2026-11-23）：指标说明新增「统计时间与数据保留」条目（时间基准、今日/近 7 日/近 30 日滚动口径、默认保留 180 天与清理周期、导出留存建议），范围页签旁新增 ⓘ 快捷入口。
 - **0.2.0**（2026-11-23）：耗时双通道——新增 debugger-inferred 服务端计时（Agent/SSH 模式主通道，逐 LLM 调用），网络通道仅认 `/completions` POST 并丢弃 0ms 无效样本；修复 TRAE 内置预览浏览器注入全局与页面脚本冲突（IIFE 隔离）；指标说明与文档同步更新。

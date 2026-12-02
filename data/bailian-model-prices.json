@@ -1,11 +1,12 @@
 {
   "sourceUrl": "https://help.aliyun.com/zh/model-studio/model-pricing",
-  "retrievedAt": "2026-11-23",
-  "sourceSha256": "c4cc9ec48f5b3d9f3ca08c142f024bf4205924821d2c5ead2688313a67fdaa73",
+  "retrievedAt": "2026-12-02",
+  "sourceSha256": "b23bbe25733f3ef7e138ad9ea2a8081a55caa84761ef45f5272df178da16115e",
   "notes": [
     "仅华北2（北京）实时推理价格，不含 Batch 和国际价格。",
     "限时折扣与免费模型按当前官方价格计入，优惠资格与结束日以控制台为准。",
     "GLM 缓存命中价按官方上下文缓存页比例计入（北京：5.3 系列 25%、5.1/5 20%）。",
+    "qwen3.8-max/-0902 缓存命中价按官方模型信息页固定价 1.5 元/百万 Token 计入（隐式缓存）。",
     "其余未公开缓存命中费率标记为 unknown；含缓存命中的调用不估价（标记缺价），不猜价。"
   ],
   "families": {
@@ -1259,13 +1260,14 @@
     "qwen3.8-max": [
       {
         "effectiveFrom": "2026-11-20",
-        "cacheRead": "unknown",
+        "cacheRead": 1.5,
         "inputTiers": [
           {
             "maxInputTokens": 1000000,
             "input": 12.0,
             "output": 36.0,
-            "cacheWrite": 12.0
+            "cacheWrite": 12.0,
+            "cacheRead": 1.5
           }
         ]
       }
@@ -1273,13 +1275,14 @@
     "qwen3.8-max-0902": [
       {
         "effectiveFrom": "2026-11-20",
-        "cacheRead": "unknown",
+        "cacheRead": 1.5,
         "inputTiers": [
           {
             "maxInputTokens": 1000000,
             "input": 12.0,
             "output": 36.0,
-            "cacheWrite": 12.0
+            "cacheWrite": 12.0,
+            "cacheRead": 1.5
           }
         ]
       }

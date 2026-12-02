@@ -47,6 +47,10 @@ const BREAKPOINT_MARKS = [
 const MAX_BREAKPOINTS_PER_SCRIPT = 5;
 const MAX_SCRIPTS_PER_TARGET = 80;
 const MAX_SCAN_CONCURRENCY = 3;
+// 源码拉取失败（渲染进程繁忙/超时）后的重试上限与退避基数；
+// 失败脚本不能永久标记「已扫描」，否则窗口重载后断点丢失、表现为零采集。
+const MAX_SCAN_RETRIES = 5;
+const SCAN_RETRY_BASE_MS = 5000;
 const MAX_BUFFERED_SCRIPTS = 100;
 const MAX_SCRIPT_SOURCE_LENGTH = 32 * 1024 * 1024; // Trae 3.4.16 的 ai-modules-chat/index.mjs 约 15.8MB
 
@@ -367,6 +371,9 @@ class TraeCollector extends EventEmitter {
     this.pollIntervalMs = Number.isFinite(opts.pollIntervalMs) && opts.pollIntervalMs > 0
       ? Math.trunc(opts.pollIntervalMs)
       : 3000;
+    this.scanRetryBaseMs = Number.isFinite(opts.scanRetryBaseMs) && opts.scanRetryBaseMs > 0
+      ? Math.trunc(opts.scanRetryBaseMs)
+      : SCAN_RETRY_BASE_MS;
     this._logger = typeof opts.logger === 'function' ? opts.logger : () => {};
     this.webSocketImpl = typeof opts.webSocketImpl === 'function' ? opts.webSocketImpl : null;
 
@@ -486,6 +493,11 @@ class TraeCollector extends EventEmitter {
       });
 
       await this._reconcileTargets(targets);
+      for (const session of this._targets.values()) {
+        if (session.ready && !session.disposed && session.scanRetries.size > 0) {
+          this._sweepScanRetries(session);
+        }
+      }
       this._emitStatus();
     } catch (err) {
       this._status.lastError = `轮询异常：${errorMessage(err)}`;
@@ -549,6 +561,8 @@ class TraeCollector extends EventEmitter {
       recentUsage: new Map(),
       /** @type {Array<{scriptId:string,url:string}>} 扫描并发满时排队（大 bundle 不被永久跳过） */
       pendingScripts: [],
+      /** @type {Map<string, {params:object,attempts:number,nextAt:number}>} 失败待重试的脚本扫描 */
+      scanRetries: new Map(),
       /** @type {Map<string, object>} requestId -> response meta */
       network: new Map(),
       /** 仅内存的网络耗时候选与 turn 绑定，不进入日志或数据库。 */
@@ -771,6 +785,7 @@ class TraeCollector extends EventEmitter {
     session.timing.clear();
     session.timingLinks.clear();
     session.trackings.clear();
+    session.scanRetries.clear();
     session.bufferedScripts.length = 0;
     const conn = session.conn;
     session.conn = null;
@@ -836,6 +851,8 @@ class TraeCollector extends EventEmitter {
         'Debugger.getScriptSource'
       );
       if (session.disposed) return;
+      // 源码拉取成功即结束重试链（后续断点失败不属于扫描重试范畴）
+      session.scanRetries.delete(scriptId);
       const source = response && typeof response.scriptSource === 'string' ? response.scriptSource : '';
       if (!source) return;
       if (source.length > MAX_SCRIPT_SOURCE_LENGTH) {
@@ -888,12 +905,44 @@ class TraeCollector extends EventEmitter {
       this._emitStatus();
     } catch (err) {
       this._handleHandlerError(session, 'Debugger.getScriptSource', err);
+      this._queueScanRetry(session, scriptId, url);
     } finally {
       session.scanBusy = Math.max(0, session.scanBusy - 1);
       if (!session.disposed && session.pendingScripts.length > 0 && session.scanBusy < MAX_SCAN_CONCURRENCY) {
         const next = session.pendingScripts.shift();
         if (next) this._scheduleScriptScan(session, next);
       }
+    }
+  }
+
+  /** 扫描失败：撤销「已扫描」标记并按线性退避登记重试，超限则放弃。 */
+  _queueScanRetry(session, scriptId, url) {
+    if (session.disposed || !this._started) return;
+    session.scannedScripts.delete(scriptId);
+    const previous = session.scanRetries.get(scriptId);
+    const attempts = (previous ? previous.attempts : 0) + 1;
+    if (attempts > MAX_SCAN_RETRIES) {
+      session.scanRetries.delete(scriptId);
+      this._emitDiagnostic({ type: 'script-scan-give-up', targetId: session.id, scriptId, url, attempts });
+      return;
+    }
+    session.scanRetries.set(scriptId, {
+      params: { scriptId, url },
+      attempts,
+      nextAt: Date.now() + this.scanRetryBaseMs * attempts
+    });
+    this._emitDiagnostic({ type: 'script-scan-retry', targetId: session.id, scriptId, url, attempts });
+  }
+
+  /** 轮询时到期重试失败的脚本扫描（复用并发上限与排队机制）。 */
+  _sweepScanRetries(session) {
+    const now = Date.now();
+    for (const [, entry] of [...session.scanRetries]) {
+      if (entry.nextAt > now) continue;
+      if (session.scanBusy >= MAX_SCAN_CONCURRENCY) break;
+      // 置为在途（Infinity）而非删除：保留 attempts 计数，失败回调据此累加直至超限
+      entry.nextAt = Number.POSITIVE_INFINITY;
+      this._scheduleScriptScan(session, entry.params);
     }
   }
 

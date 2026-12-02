@@ -28,6 +28,26 @@ GLM_CACHE_RATIOS = {
 }
 
 
+# qwen3.8-max 系列不适用通用隐式缓存 20% 比例，官方模型信息页公布固定价（华北2北京）：
+# 输入 12 / 输出 36 / 输入（缓存命中）1.5 / 显式缓存创建 15 / 显式缓存命中 1（元/百万 Token）。
+# Trae 走隐式缓存（cached_tokens），命中取 1.5；隐式创建按输入价 100%，沿用默认 cacheWrite=input。
+# 来源：https://help.aliyun.com/zh/model-studio/qwen3-8-max（含 -0902 快照段计费表，两者同价）
+QWEN38_MAX_CACHE_READ = {'qwen3.8-max': 1.5, 'qwen3.8-max-0902': 1.5}
+
+
+def apply_qwen38_cache_rates(prices):
+    """按官方模型信息页固定价补全 qwen3.8-max 系列缓存命中价。"""
+    for model, cache_read in QWEN38_MAX_CACHE_READ.items():
+        version = prices.get(model)
+        if not version:
+            continue
+        tiers = version.get('inputTiers')
+        if tiers:
+            for tier in tiers:
+                tier['cacheRead'] = cache_read
+        version['cacheRead'] = cache_read
+
+
 def apply_glm_cache_rates(prices):
     """按官方比例把 GLM 缓存命中价从 unknown 补为输入单价的固定折扣。"""
     for model, ratio in GLM_CACHE_RATIOS.items():
@@ -266,6 +286,10 @@ def main():
     apply_glm_cache_rates(model_prices)
     if model_prices['glm-5.3']['cacheRead'] != 2:
         raise ValueError('glm-5.3 缓存命中价格错误（应为输入价 8 元的 25%）')
+    apply_qwen38_cache_rates(model_prices)
+    for model in QWEN38_MAX_CACHE_READ:
+        if model_prices[model]['cacheRead'] != 1.5:
+            raise ValueError(f'{model} 缓存命中价格错误（官方固定价 1.5 元/百万 Token）')
     model_prices = {model: [version] for model, version in model_prices.items()}
     payload = {
         'sourceUrl': SOURCE_URL,
@@ -275,6 +299,7 @@ def main():
             '仅华北2（北京）实时推理价格，不含 Batch 和国际价格。',
             '限时折扣与免费模型按当前官方价格计入，优惠资格与结束日以控制台为准。',
             'GLM 缓存命中价按官方上下文缓存页比例计入（北京：5.3 系列 25%、5.1/5 20%）。',
+            'qwen3.8-max/-0902 缓存命中价按官方模型信息页固定价 1.5 元/百万 Token 计入（隐式缓存）。',
             '其余未公开缓存命中费率标记为 unknown；含缓存命中的调用不估价（标记缺价），不猜价。',
         ],
         'families': {

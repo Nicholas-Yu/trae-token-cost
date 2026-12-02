@@ -64,6 +64,30 @@ test('关键模型价格、阶梯、峰谷和缓存口径正确', () => {
   assert.deepEqual(qwenPlus.inputTiers.map((tier) => tier.output), [2, 20, 48]);
   assert.deepEqual(qwenPlus.inputTiers.map((tier) => tier.reasoningOutput), [8, 24, 64]);
   assert.equal(modelPrices['qwen4-max'][0].cacheRead, 0.5);
+
+  // qwen3.8-max 系列缓存命中为官方模型信息页固定价（北京，隐式缓存 1.5 元/百万 Token），
+  // 不适用通用 20% 比例；来源 https://help.aliyun.com/zh/model-studio/qwen3-8-max
+  for (const model of ['qwen3.8-max', 'qwen3.8-max-0902']) {
+    assert.equal(modelPrices[model][0].cacheRead, 1.5);
+    assert.equal(modelPrices[model][0].inputTiers[0].cacheRead, 1.5);
+  }
+});
+
+test('qwen3.8-max-0902 含缓存命中调用可正常估价', () => {
+  const { modelPrices } = loadCandidate();
+  const { estimateUsageCost } = require('../src/pricing');
+  const result = estimateUsageCost({
+    observedAt: Date.parse('2026-12-02T09:00:00+08:00'),
+    model: 'qwen3.8-max-0902',
+    inputTokens: 800000,
+    outputTokens: 200,
+    cacheReadTokens: 700000,
+    cacheWriteTokens: 50000,
+    usageComplete: true
+  }, modelPrices);
+  assert.equal(result.status, 'ok');
+  // (800000-700000-50000)*12 + 700000*1.5 + 50000*12 + 200*36（每百万 Token）
+  assert.equal(result.cost, 2.2572);
 });
 
 test('未公开缓存命中不得猜价，限时免费与 Batch 不混入', () => {
