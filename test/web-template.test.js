@@ -93,6 +93,36 @@ test('成本视图与 Token 视图同样按模型堆叠', () => {
   assert.doesNotMatch(html, /不做模型堆叠/, '指标说明应更新为双视图堆叠口径');
 });
 
+test('模型配色按名称排序黄金角分配，相似模型名不撞色', () => {
+  const html = fs.readFileSync(path.join(root, 'src/ui/dashboard.html'), 'utf8');
+  const start = html.indexOf('const modelHues = new Map();');
+  const end = html.indexOf('function uncachedInput');
+  assert.ok(start > 0 && end > start, '应能定位配色代码块');
+  const block = html.slice(start, end);
+  const { rebuildModelHues, modelColor } = new Function(block + '\nreturn { rebuildModelHues, modelColor };')();
+  const models = ['glm-5', 'glm-5.1', 'glm-5.2', 'glm-5.3', 'glm-5.4', 'glm-5.3-prime',
+    'qwen3.8-max', 'qwen3.8-max-0902', 'qwen4-max', 'kimi-k3.1-pro', 'deepseek-v4.1-flash-1017', 'Doubao-Seed-Code'];
+  const data = { summary: { models: models.map((model) => ({ model })) } };
+  rebuildModelHues(data);
+  const hue = (model) => Number(modelColor(model).match(/hsl\((\d+)/)[1]);
+  const hues = models.map(hue);
+  assert.equal(new Set(hues).size, models.length, '色相不得重复');
+  // 任意两模型色相环距离 ≥ 15°（12 个模型黄金角分配最小间隔约 20°）
+  for (let i = 0; i < hues.length; i += 1) {
+    for (let j = i + 1; j < hues.length; j += 1) {
+      const diff = Math.abs(hues[i] - hues[j]);
+      const distance = Math.min(diff, 360 - diff);
+      assert.ok(distance >= 15, `${models[i]} 与 ${models[j]} 色相过近：${distance}°`);
+    }
+  }
+  // 稳定性：同一模型集合重建后颜色不变
+  const before = models.map(modelColor);
+  rebuildModelHues(data);
+  assert.deepEqual(models.map(modelColor), before);
+  // 未注册模型回退仍返回合法 hsl
+  assert.match(modelColor('brand-new-model'), /^hsl\(\d+, 62%, \d+%\)$/);
+});
+
 test('共享模板包含热力图、成本切换与下钻缓存命中率', () => {
   const html = fs.readFileSync(path.join(root, 'src/ui/dashboard.html'), 'utf8');
   for (const id of ['heatmap', 'btnChartMode']) {

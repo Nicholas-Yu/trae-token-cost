@@ -202,7 +202,7 @@ function mockData(range = 'month') {
       argvPath: '~/.trae-cn/argv.json',
       lastError: null
     },
-    env: { appName: 'Trae CN', appVersion: '3.4.15', extensionVersion: '0.3.3' },
+    env: { appName: 'Trae CN', appVersion: '3.4.15', extensionVersion: '0.3.4' },
     config: {
       cdpPort: 9222, captureDebugger: true, captureNetwork: false, timingEnabled: true,
       currency: 'CNY', statusBarMetric: 'tokens', retentionDays: 180,
@@ -238,7 +238,7 @@ function build() {
     .replace(/\{\{cspSource\}\}/g, '')
     .replace(/\{\{nonce\}\}/g, nonce)
     .replace(/\{\{initialJson\}\}/g, safe(payloadMonth))
-    .replace(/\{\{extensionVersion\}\}/g, '0.3.3')
+    .replace(/\{\{extensionVersion\}\}/g, '0.3.4')
     .replace(/\{\{transportAdapter\}\}/g, adapter);
   // 模板自身已用 IIFE 隔离顶层声明（防内置浏览器注入全局冲突），此处不再重复包裹。
   fs.mkdirSync(path.dirname(outPath), { recursive: true });

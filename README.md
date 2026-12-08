@@ -39,7 +39,7 @@ Highlights:
 
 1. macOS 版 TRAE CN。
 2. Node.js 22.5 或更高版本，用于独立网页和常驻服务。
-3. 完整分享包 `trae-token-cost-0.3.3-share.zip`。
+3. 完整分享包 `trae-token-cost-0.3.4-share.zip`。
 
 如果只使用 IDE 面板，可以只安装 VSIX；常驻网页和后台采集需要完整分享包。未获得分享包时，可克隆本仓库后执行 `npm ci --omit=dev` 安装运行依赖，并用 `npm run package` 生成 VSIX。
 
@@ -50,7 +50,7 @@ Highlights:
 在解压后的目录执行：
 
 ```bash
-cd "/path/to/trae-token-cost-0.3.3"
+cd "/path/to/trae-token-cost-0.3.4"
 npm ci --omit=dev
 ```
 
@@ -58,13 +58,13 @@ npm ci --omit=dev
 
 ### 2. 安装 IDE 插件
 
-方式 A：在 TRAE 扩展面板选择「从 VSIX 安装…」，选择目录中的 `trae-token-cost-0.3.3.vsix`。
+方式 A：在 TRAE 扩展面板选择「从 VSIX 安装…」，选择目录中的 `trae-token-cost-0.3.4.vsix`。
 
 方式 B：执行命令：
 
 ```bash
 "/Applications/Trae CN.app/Contents/Resources/app/bin/trae-cn" \
-  --install-extension "$PWD/trae-token-cost-0.3.3.vsix" --force
+  --install-extension "$PWD/trae-token-cost-0.3.4.vsix" --force
 ```
 
 安装后重新加载 TRAE 窗口。
@@ -297,6 +297,7 @@ npm run package
 
 ## 版本历史
 
+- **0.3.4**（2026-12-08）：修复柱状图相似模型名撞色（如 glm-5.3 与 glm-5.4 几乎同色）——模型配色改为按名称排序后黄金角分配色相，任意两个模型色相差 ≥15°，同数据集合下颜色稳定，Token/成本堆叠视图与图例同步生效。
 - **0.3.3**（2026-12-08）：每日柱状图成本视图支持按模型堆叠——费用逐调用计价后按日×模型汇总（避免阶梯/峰谷聚合后计价出错），配色与 Token 视图一致，柱段悬停显示模型费用、点击可下钻；指标说明同步更新。
 - **0.3.2**（2026-12-08）：新增 glm-5.4 价格估算——该模型新上线尚未进入官方主价格表，按官方模型信息页固定价补全（北京输入 8 / 输出 28 / 缓存命中 2 元/百万 Token，隐式缓存创建按输入价 100%）；价格快照更新至当日官方页（87 个模型）。
 - **0.3.1**（2026-12-02）：修复窗口重载后采集永久中断——脚本源码拉取失败（渲染进程繁忙/超时）不再被永久标记「已扫描」，改为按退避自动重试（最多 5 次），聊天 bundle 断点可自愈补齐；补全 qwen3.8-max / qwen3.8-max-0902 隐式缓存命中价 1.5 元/百万 Token（官方模型信息页固定价），含缓存命中调用恢复估价；价格快照更新至当日官方页。

@@ -624,12 +624,30 @@
       const duration = Number(row && row.duration_ms);
       return duration > 0 ? Number(row.output_tokens || 0) / (duration / 1000) : null;
     }
+    // 模型配色：名称排序后按黄金角（137.508°）分配色相——相邻名称（glm-5.3/5.4）
+    // 也能拉开大色差；旧实现 hash%360 对单字符差异只产生 1° 色相差，视觉上完全撞色。
+    const modelHues = new Map();
+    function rebuildModelHues(d) {
+      const summary = (d && d.summary) || {};
+      const names = [...new Set(
+        (summary.models || []).map((row) => row.model)
+          .concat((summary.dayModels || []).map((row) => row.model))
+      )].sort();
+      modelHues.clear();
+      names.forEach((name, index) => {
+        modelHues.set(String(name), Math.round((index * 137.508 + 20) % 360));
+      });
+    }
     function modelColor(model) {
-      let hash = 0;
-      const text = String(model || 'unknown');
-      for (let index = 0; index < text.length; index += 1) hash = ((hash * 31) + text.charCodeAt(index)) >>> 0;
-      // 扩展到完整色相环，避免少量调色板项在多模型时频繁撞色。
-      return 'hsl(' + (hash % 360) + ', 62%, ' + (42 + ((hash >>> 9) % 12)) + '%)';
+      const name = String(model || 'unknown');
+      let hue = modelHues.get(name);
+      if (hue == null) {
+        // 未注册模型回退：乘法散列打散，避免相似名称色相贴近
+        let hash = 0;
+        for (let index = 0; index < name.length; index += 1) hash = ((hash * 31) + name.charCodeAt(index)) >>> 0;
+        hue = (Math.imul(hash, 2654435761) >>> 0) % 360;
+      }
+      return 'hsl(' + hue + ', 62%, ' + (42 + (hue % 12)) + '%)';
     }
     function uncachedInput(row) {
       const value = Number(row.input_tokens) - Number(row.cache_read_tokens || 0) - Number(row.cache_write_tokens || 0);
@@ -964,6 +982,7 @@
 
     function render() {
       const d = state.data || {};
+      rebuildModelHues(d);
       renderTabs();
       renderStatus(d);
       renderKpis(d);
