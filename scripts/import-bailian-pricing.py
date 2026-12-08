@@ -16,14 +16,14 @@ INTERNATIONAL_MARKERS = ('国际', '美国', '全球', '欧盟', '中国香港',
 FAMILY_PREFIXES = ('kimi', 'qwen', 'deepseek', 'glm')
 EXCLUDED_MODEL_MARKERS = ('omni', '-vl', 'audio', 'image', 'ocr', 'tts', 'asr', 'embedding', 'rerank')
 REQUIRED_MODELS = {
-    'kimi-k3.1-pro', 'deepseek-v4.1-flash-1017', 'glm-5.1',
+    'kimi-k3.1-pro', 'deepseek-v4.1-flash-1017', 'glm-5.1', 'glm-5.4',
     'qwen4-max', 'qwen3.7-plus', 'qwen-plus-2025-12-01'
 }
 # GLM 缓存命中费率不在价格表内，官方公布于「上下文缓存」页（华北2北京属“其他地域”）：
-# glm-5.3/5.3-prime/5.2/5.2-fast-preview 为输入单价的 25%，glm-5.1/glm-5 为 20%。
+# glm-5.4/5.3/5.3-prime/5.2/5.2-fast-preview 为输入单价的 25%，glm-5.1/glm-5 为 20%。
 # 来源：https://help.aliyun.com/zh/model-studio/context-cache
 GLM_CACHE_RATIOS = {
-    'glm-5.3': 0.25, 'glm-5.3-prime': 0.25, 'glm-5.2': 0.25,
+    'glm-5.4': 0.25, 'glm-5.3': 0.25, 'glm-5.3-prime': 0.25, 'glm-5.2': 0.25,
     'glm-5.2-fast-preview': 0.25, 'glm-5.1': 0.20, 'glm-5': 0.20,
 }
 
@@ -282,10 +282,20 @@ def main():
         deepseek['cacheRead'] = 0.04
         deepseek.setdefault('peak', {})['cacheRead'] = 0.04
         deepseek.setdefault('offPeak', {})['cacheRead'] = 0.02
+    # glm-5.4 新上线尚未进入主价格表，按官方模型信息页固定价补全（华北2北京）：
+    # 输入 8 / 输出 28 / 缓存命中 2（元/百万 Token）；隐式缓存创建按输入价 100%。
+    # 来源：https://help.aliyun.com/zh/model-studio/glm-5-4（2026-12-08 核实）
+    if 'glm-5.4' not in model_prices:
+        model_prices['glm-5.4'] = {
+            'effectiveFrom': '2026-12-08', 'input': 8, 'output': 28,
+            'cacheRead': 'unknown', 'cacheWrite': 8,
+        }
     validate_candidate(model_prices)
     apply_glm_cache_rates(model_prices)
     if model_prices['glm-5.3']['cacheRead'] != 2:
         raise ValueError('glm-5.3 缓存命中价格错误（应为输入价 8 元的 25%）')
+    if model_prices['glm-5.4']['cacheRead'] != 2:
+        raise ValueError('glm-5.4 缓存命中价格错误（官方固定价 2 元/百万 Token）')
     apply_qwen38_cache_rates(model_prices)
     for model in QWEN38_MAX_CACHE_READ:
         if model_prices[model]['cacheRead'] != 1.5:
@@ -300,6 +310,7 @@ def main():
             '限时折扣与免费模型按当前官方价格计入，优惠资格与结束日以控制台为准。',
             'GLM 缓存命中价按官方上下文缓存页比例计入（北京：5.3 系列 25%、5.1/5 20%）。',
             'qwen3.8-max/-0902 缓存命中价按官方模型信息页固定价 1.5 元/百万 Token 计入（隐式缓存）。',
+            'glm-5.4 尚未进入主价格表，按官方模型信息页固定价计入（北京 8/28、缓存命中 2 元/百万 Token）。',
             '其余未公开缓存命中费率标记为 unknown；含缓存命中的调用不估价（标记缺价），不猜价。',
         ],
         'families': {

@@ -71,6 +71,30 @@ test('关键模型价格、阶梯、峰谷和缓存口径正确', () => {
     assert.equal(modelPrices[model][0].cacheRead, 1.5);
     assert.equal(modelPrices[model][0].inputTiers[0].cacheRead, 1.5);
   }
+
+  // glm-5.4 新上线尚未进入主价格表，按官方模型信息页固定价补全（北京 8/28、缓存命中 2）；
+  // 来源 https://help.aliyun.com/zh/model-studio/glm-5-4
+  const glm54 = modelPrices['glm-5.4'][0];
+  assert.equal(glm54.input, 8);
+  assert.equal(glm54.output, 28);
+  assert.equal(glm54.cacheRead, 2);
+});
+
+test('glm-5.4 含缓存命中调用可正常估价', () => {
+  const { modelPrices } = loadCandidate();
+  const { estimateUsageCost } = require('../src/pricing');
+  const result = estimateUsageCost({
+    observedAt: Date.parse('2026-12-08T10:16:19+08:00'),
+    model: 'glm-5.4',
+    inputTokens: 706972,
+    outputTokens: 4834,
+    cacheReadTokens: 590592,
+    cacheWriteTokens: 0,
+    usageComplete: true
+  }, modelPrices);
+  assert.equal(result.status, 'ok');
+  // (706972-590592)*8 + 590592*2 + 4834*28（每百万 Token）
+  assert.equal(result.cost, 2.247576);
 });
 
 test('qwen3.8-max-0902 含缓存命中调用可正常估价', () => {

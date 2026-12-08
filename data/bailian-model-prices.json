@@ -1,19 +1,20 @@
 {
   "sourceUrl": "https://help.aliyun.com/zh/model-studio/model-pricing",
-  "retrievedAt": "2026-12-02",
-  "sourceSha256": "b23bbe25733f3ef7e138ad9ea2a8081a55caa84761ef45f5272df178da16115e",
+  "retrievedAt": "2026-12-08",
+  "sourceSha256": "30299894b34dbc787e0e0e62c322c5782188b933e363e359663aa0e30622645e",
   "notes": [
     "仅华北2（北京）实时推理价格，不含 Batch 和国际价格。",
     "限时折扣与免费模型按当前官方价格计入，优惠资格与结束日以控制台为准。",
     "GLM 缓存命中价按官方上下文缓存页比例计入（北京：5.3 系列 25%、5.1/5 20%）。",
     "qwen3.8-max/-0902 缓存命中价按官方模型信息页固定价 1.5 元/百万 Token 计入（隐式缓存）。",
+    "glm-5.4 尚未进入主价格表，按官方模型信息页固定价计入（北京 8/28、缓存命中 2 元/百万 Token）。",
     "其余未公开缓存命中费率标记为 unknown；含缓存命中的调用不估价（标记缺价），不猜价。"
   ],
   "families": {
     "kimi": 13,
-    "qwen": 59,
+    "qwen": 60,
     "deepseek": 7,
-    "glm": 6
+    "glm": 7
   },
   "modelPrices": {
     "deepseek-r1-distill-llama-70b": [
@@ -207,6 +208,15 @@
         "cacheWrite": 16.0,
         "input": 16.0,
         "output": 56.0
+      }
+    ],
+    "glm-5.4": [
+      {
+        "effectiveFrom": "2026-12-08",
+        "input": 8,
+        "output": 28,
+        "cacheRead": 2.0,
+        "cacheWrite": 8
       }
     ],
     "kimi-k2.5": [
@@ -1283,6 +1293,20 @@
             "output": 36.0,
             "cacheWrite": 12.0,
             "cacheRead": 1.5
+          }
+        ]
+      }
+    ],
+    "qwen4-35b-a3b": [
+      {
+        "effectiveFrom": "2026-11-20",
+        "cacheRead": "unknown",
+        "inputTiers": [
+          {
+            "maxInputTokens": 1000000,
+            "input": 0.4,
+            "output": 2.4,
+            "cacheWrite": 0.4
           }
         ]
       }
