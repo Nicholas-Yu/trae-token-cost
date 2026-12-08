@@ -2,7 +2,7 @@
   "name": "trae-token-cost",
   "displayName": "Trae Token 费用",
   "description": "在 Trae 内本地采集真实 Token 用量，按日期与模型聚合，并按自定义单价估算费用。",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "local",
   "license": "MIT",
   "icon": "media/icon.png",

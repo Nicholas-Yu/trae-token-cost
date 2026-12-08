@@ -130,6 +130,48 @@ test('无已定价记录时费用为 null，空汇总费用为零', () => {
   assert.equal(empty.total.cost_complete, true);
 });
 
+test('dayModels 附带按调用计价的日×模型费用，供成本视图堆叠', () => {
+  const nextDay = observedAt + 86400000;
+  const rows = [
+    completeRow(),
+    completeRow(),
+    completeRow({ model: 'missing-price-model' }),
+    completeRow({ observed_at: nextDay })
+  ];
+  const summary = {
+    total: { calls: 4 },
+    models: [{ model: 'custom/gpt-test' }, { model: 'missing-price-model' }],
+    days: [{ day: localDay(observedAt) }, { day: localDay(nextDay) }],
+    dayModels: [
+      { day: localDay(observedAt), model: 'custom/gpt-test', calls: 2 },
+      { day: localDay(observedAt), model: 'missing-price-model', calls: 1 },
+      { day: localDay(nextDay), model: 'custom/gpt-test', calls: 1 }
+    ]
+  };
+  const decorated = decorateSummaryWithCosts(summary, rows, prices, 'CNY');
+  const [first, unpriced, second] = decorated.dayModels;
+  // 费用必须逐调用计价后按日×模型累加，不能用聚合 Token 反推（阶梯/峰谷会错）
+  assert.ok(Math.abs(first.estimated_cost - 0.00514) < 1e-12);
+  assert.equal(first.priced_calls, 2);
+  assert.equal(first.cost_complete, true);
+  assert.equal(unpriced.estimated_cost, null);
+  assert.equal(unpriced.unpriced_calls, 1);
+  assert.equal(unpriced.cost_complete, false);
+  assert.ok(Math.abs(second.estimated_cost - 0.00257) < 1e-12);
+  // 日合计 = 该日各模型费用之和
+  assert.ok(Math.abs(decorated.days[0].estimated_cost - first.estimated_cost) < 1e-12);
+});
+
+test('summary 无 dayModels 时 decorate 不报错', () => {
+  const decorated = decorateSummaryWithCosts(
+    { total: { calls: 1 }, models: [], days: [] },
+    [completeRow()],
+    prices,
+    'CNY'
+  );
+  assert.deepEqual(decorated.dayModels, []);
+});
+
 test('CSV 包含费用与完整性且不包含隐私字段', () => {
   const csv = recordsToCsv([toPublicUsageRecord(completeRow(), prices, 'CNY')]);
   assert.match(csv, /estimated_cost/);

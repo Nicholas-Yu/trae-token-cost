@@ -81,6 +81,18 @@ test('共享模板包含模型堆叠、数值标签、耗时与 Token 下钻', (
   );
 });
 
+test('成本视图与 Token 视图同样按模型堆叠', () => {
+  const html = fs.readFileSync(path.join(root, 'src/ui/dashboard.html'), 'utf8');
+  const start = html.indexOf("if (state.chartMode === 'cost')");
+  const end = html.indexOf('const models = [...new Set(dayModels', start);
+  assert.ok(start > 0 && end > start, '应能定位成本视图渲染分支');
+  const branch = html.slice(start, end);
+  assert.match(branch, /data-model/, '成本柱段应携带模型下钻键');
+  assert.match(branch, /modelColor\(/, '成本柱段应使用与 Token 视图一致的模型配色');
+  assert.doesNotMatch(branch, /height:100%;--segment-color:var\(--accent\)/, '不应再绘单系列柱');
+  assert.doesNotMatch(html, /不做模型堆叠/, '指标说明应更新为双视图堆叠口径');
+});
+
 test('共享模板包含热力图、成本切换与下钻缓存命中率', () => {
   const html = fs.readFileSync(path.join(root, 'src/ui/dashboard.html'), 'utf8');
   for (const id of ['heatmap', 'btnChartMode']) {

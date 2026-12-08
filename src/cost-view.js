@@ -107,6 +107,8 @@ function decorateSummaryWithCosts(summary, rows, prices, currency = 'CNY') {
   const total = createCostAccumulator();
   const models = new Map();
   const days = new Map();
+  // 日×模型费用：逐调用计价后累加，供成本视图按模型堆叠（不能用聚合 Token 反推单价）
+  const dayModelCosts = new Map();
   let rowCount = 0;
 
   for (const row of rows) {
@@ -117,6 +119,9 @@ function decorateSummaryWithCosts(summary, rows, prices, currency = 'CNY') {
     const day = localDay(record.observed_at);
     if (!days.has(day)) days.set(day, createCostAccumulator());
     addCost(days.get(day), record);
+    const dayModelKey = `${day}|${record.model}`;
+    if (!dayModelCosts.has(dayModelKey)) dayModelCosts.set(dayModelKey, createCostAccumulator());
+    addCost(dayModelCosts.get(dayModelKey), record);
     rowCount += 1;
   }
 
@@ -132,6 +137,10 @@ function decorateSummaryWithCosts(summary, rows, prices, currency = 'CNY') {
     days: (summary.days || []).map((item) => ({
       ...item,
       ...finalizeCost(days.get(item.day) || createCostAccumulator(), Number(item.calls) || 0)
+    })),
+    dayModels: (summary.dayModels || []).map((item) => ({
+      ...item,
+      ...finalizeCost(dayModelCosts.get(`${item.day}|${item.model}`) || createCostAccumulator(), Number(item.calls) || 0)
     })),
     hosts: [],
     recent: []

@@ -694,7 +694,7 @@
       { id: 'first_response', group: '耗时', name: '平均首响应', principle: '双通道：Agent/SSH 模式生成请求不经本机渲染进程，改在断点白名单读取 Trae 随流回传的服务端计时（server_timing_info），platform_first_token_timing 即该次调用的服务端首 Token 耗时；本机可见 /completions POST 时用网络时间戳 responseReceived − requestWillBeSent（响应头耗时）。', formula: 'first_response_ms = platform_first_token_timing（服务端）｜ responseReceived − requestWillBeSent（网络）', caveat: '服务端口径不含客户端网络与排队等待；网络通道仅同会话同轮唯一候选请求关联，多候选/失败/缺标识保持空；0ms 预检/异常样本丢弃。', source: 'CDP 断点白名单读取 tracking.serverTimingEvents ／ Network 事件时间戳（不读正文）。' },
       { id: 'duration', group: '耗时', name: '平均耗时', principle: '双通道：优先读取 Trae 回传的该次调用服务端处理耗时 server_processing_time（随每次 LLM 调用更新，与 Trae 自身遥测同源）；本机可见 /completions POST 时用 loadingFinished − requestWillBeSent 完整网络耗时。覆盖率 = 有时耗记录 / 总记录。', formula: 'duration_ms = server_processing_time（服务端）｜ loadingFinished − requestWillBeSent（网络）；coverage = timed_calls / calls', caveat: '无法可靠关联的记录保持空，不补造；平均值仅统计有效记录；服务端口径不含客户端网络往返。', source: 'CDP 断点白名单 ／ Network 事件时间戳。' },
       { id: 'output_tps', group: '耗时', name: '输出 Token/s', principle: '加权吞吐：有效耗时记录的输出 Token 总量除以耗时总秒数，而非逐条 TPS 的简单平均。', formula: 'output_tps = Σ timed_output_tokens / (Σ duration_ms / 1000)', caveat: '按服务端/网络总耗时计，非应用层真实解码速度。', source: '由耗时与输出 Token 推导。' },
-      { id: 'daily', group: '图表与下钻', name: '每日 Token / 成本', principle: '按本地日历日聚合 total_tokens；成本为逐调用计价后按日汇总。成本视图绘单系列柱、不做模型堆叠（阶梯/峰谷按调用计，聚合后计价会错）。', formula: 'day = strftime(localtime)；day_cost = Σ 该日逐调用 cost', caveat: '部分调用未定价时成本仅计已定价合计并提示。', source: 'store 日聚合 + 逐调用计价。' },
+      { id: 'daily', group: '图表与下钻', name: '每日 Token / 成本', principle: '按本地日历日聚合 total_tokens；成本逐调用计价后按日×模型汇总。两种视图均按模型堆叠且配色一致（阶梯/峰谷按调用计价，避免聚合后计价出错）。', formula: 'day = strftime(localtime)；day_model_cost = Σ 该日该模型逐调用 cost', caveat: '部分调用未定价时成本仅计已定价合计并提示。', source: 'store 日聚合 + 逐调用计价。' },
       { id: 'heatmap', group: '图表与下钻', name: '活动热力图', principle: '最近 56 个本地日历日的 total_tokens，按非零值分位映射 5 档颜色强度（红色主调，深浅主题各一套）；2 行 × 28 列铺满面板。', formula: 'level = ceil(value / max × 4)，color = heat 混合 (15 + level×20)%', caveat: '零值日不可点击；与当前时间范围无关；点击范围外日期自动切「全部」下钻。', source: 'store.activityDays(56)。' },
       { id: 'models', group: '图表与下钻', name: '模型分布', principle: '按 model 聚合 total_tokens 降序取前 8；悬停显示该模型当前生效版本的基础档单价参考。', formula: 'model_total = Σ total_tokens GROUP BY model', caveat: '悬停单价为基础档参考，阶梯/峰谷实际按调用计价。', source: 'store 模型聚合 + price_hint。' },
       { id: 'drilldown', group: '图表与下钻', name: 'Token 成分下钻', principle: '按 day × model 聚合全量记录（不受 recent 上限限制）；缓存命中率列与 KPI 同口径。', formula: '列缓存命中率 = cache_read_tokens / input_tokens（input=0 → —）', caveat: '推理为输出子集不重复加总；点击柱顶/图例/柱段可筛选日期与模型。', source: 'store.dayModels。' }
@@ -821,6 +821,11 @@
       if (state.chartMode === 'cost') {
         const costModels = [...new Set(dayModels.map((row) => row.model))].sort();
         renderLegend(costModels);
+        const byDayCost = new Map();
+        for (const row of dayModels) {
+          if (!byDayCost.has(row.day)) byDayCost.set(row.day, new Map());
+          byDayCost.get(row.day).set(row.model, row);
+        }
         const maxCost = Math.max(1e-9, ...days.map((row) => Number(row.estimated_cost) || 0));
         const nowC = new Date();
         const padC = (v) => String(v).padStart(2, '0');
@@ -830,14 +835,26 @@
           const has = Number.isFinite(cost) && cost > 0;
           const height = has ? Math.max(2, Math.round((cost / maxCost) * 100)) : 2;
           const label = has ? fmtCost(cost) : '—';
+          const rows = byDayCost.get(day.day) || new Map();
+          // 与 Token 视图同色堆叠；费用来自逐调用计价后的日×模型汇总
+          const segments = has ? costModels.map((model) => {
+            const row = rows.get(model);
+            const value = row ? Number(row.estimated_cost) : 0;
+            if (!(value > 0)) return '';
+            const share = Math.max(0.5, (value / cost) * 100);
+            const pricedCalls = row.priced_calls != null ? row.priced_calls : row.calls;
+            return '<button type="button" class="segment" data-day="' + esc(day.day) + '" data-model="' + esc(model) + '" ' +
+              'style="height:' + share + '%;--segment-color:' + modelColor(model) + '" ' +
+              'title="' + esc(day.day + ' · ' + model + '：' + fmtCost(value) + ' · ' + pricedCalls + ' 次已定价') + '" ' +
+              'aria-label="' + esc(day.day + ' ' + model + ' 成本 ' + fmtCost(value)) + '"></button>';
+          }).join('') : '';
           return '<div class="col' + (day.day === todayC ? ' today' : '') + '">' +
             '<button type="button" class="total-label" data-day="' + esc(day.day) + '" title="' + esc(day.day + '：' + label) + '">' + esc(label) + '</button>' +
-            '<div class="bar-wrap"><div class="bar" style="height:' + height + '%;">' +
-            '<button type="button" class="segment" data-day="' + esc(day.day) + '" style="height:100%;--segment-color:var(--accent)" title="' + esc(day.day + '：' + label) + '" aria-label="' + esc(day.day + ' 成本 ' + label) + '"></button>' +
-            '</div></div><div class="day">' + esc(dayLabel(day.day)) + '</div></div>';
+            '<div class="bar-wrap"><div class="bar" style="height:' + height + '%;">' + segments + '</div></div>' +
+            '<div class="day">' + esc(dayLabel(day.day)) + '</div></div>';
         }).join('');
         const unpriced = Number((d.summary && d.summary.total && d.summary.total.unpriced_calls) || 0);
-        $('chartHint').textContent = '成本为本地估算（按调用计价后汇总）' + (unpriced > 0 ? '；部分调用未定价，仅计已定价合计' : '');
+        $('chartHint').textContent = '成本为本地估算（逐调用计价后按日×模型汇总，配色与 Token 视图一致）' + (unpriced > 0 ? '；部分调用未定价，仅计已定价合计' : '');
         return;
       }
       const models = [...new Set(dayModels.map((row) => row.model))].sort();
